@@ -1,0 +1,11 @@
+{
+  "name": "haxlet-cal",
+  "private": true,
+  "workspaces": [
+    "contract",
+    "frontend"
+  ],
+  "scripts": {
+    "generate": "npm run generate -w contract && npm run generate -w frontend"
+  }
+}

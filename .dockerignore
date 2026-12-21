@@ -1,0 +1,12 @@
+.git
+.github
+.claude
+docs
+node_modules
+**/node_modules
+frontend/dist
+backend/vendor
+backend/var
+backend/.env.local
+backend/.env.*.local
+**/.env.local

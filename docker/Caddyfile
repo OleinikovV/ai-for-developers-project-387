@@ -1,0 +1,23 @@
+{
+	frankenphp
+	auto_https off
+	admin off
+}
+
+# Порт задаёт платформа через переменную PORT.
+:{$PORT:8080} {
+	encode zstd gzip
+
+	# API обслуживает Symfony.
+	handle /api/* {
+		root * /app/public
+		php_server
+	}
+
+	# Остальное — собранный фронтенд; неизвестные пути отдают index.html (SPA).
+	handle {
+		root * /app/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}

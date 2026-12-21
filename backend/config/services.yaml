@@ -1,0 +1,11 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        # Сущности, DTO и прочие объекты с данными не являются сервисами.
+        exclude:
+            - '../src/Kernel.php'
+            - '../src/*/{Entity,Event,Exception,Model,Dto,View}/'

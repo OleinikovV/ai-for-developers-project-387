@@ -1,0 +1,6 @@
+.git
+var
+vendor
+assets/vendor
+public/assets
+public/bundles

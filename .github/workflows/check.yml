@@ -1,0 +1,42 @@
+name: project-check
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - '**'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Regenerate OpenAPI and client SDK
+        run: make generate
+
+      - name: Check that generated files are committed
+        run: make check-generated
+
+      - name: Run tests and linters
+        run: make check
+
+      - name: Start an isolated application
+        run: docker compose up --build --wait
+
+      - name: Check concurrent bookings
+        run: make race
+
+      - name: Show application logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Remove the isolated application and its data
+        if: always()
+        run: docker compose down -v

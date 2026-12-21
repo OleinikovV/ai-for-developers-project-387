@@ -1,0 +1,96 @@
+# Локальное окружение разработки. Запуск одной командой: docker compose up
+name: haxlet-cal
+
+services:
+  # Фронтенд (React + Vite). Открывайте http://localhost:8080
+  # Запросы /api проксируются в backend, поэтому всё работает с одного адреса.
+  web:
+    image: node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
+    working_dir: /workspace
+    command: sh -c 'npm ci --no-audit --no-fund && npm run dev -w frontend'
+    environment:
+      API_PROXY_TARGET: http://app
+    networks:
+      default:
+        aliases:
+          - guest.test
+    ports:
+      - '127.0.0.1:${HTTP_PORT:-8080}:5173'
+    volumes:
+      - ./:/workspace
+      - node_modules:/workspace/node_modules
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:5173/']
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+
+  # Бэкенд (Symfony, JSON API). Напрямую доступен на http://localhost:8081/api
+  app:
+    build: ./backend
+    ports:
+      - '127.0.0.1:${API_PORT:-8081}:80'
+    volumes:
+      - ./backend:/app
+      # Контракт нужен тестам, чтобы сверять с ним ответы.
+      - ./contract:/contract:ro
+      - app_var:/app/var
+      - caddy_data:/data
+    depends_on:
+      database:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://localhost/api/calendar']
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+
+  # Браузерные тесты гостя (Playwright): docker compose run --rm e2e или make e2e.
+  # В обычный `docker compose up` не входят.
+  e2e:
+    profiles: [e2e]
+    image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    working_dir: /workspace/e2e
+    command: sh -c 'npm ci --no-audit --no-fund && npx playwright test'
+    environment:
+      E2E_BASE_URL: http://guest.test:5173
+    volumes:
+      - ./e2e:/workspace/e2e
+      - e2e_node_modules:/workspace/e2e/node_modules
+    depends_on:
+      web:
+        condition: service_healthy
+
+  database:
+    image: postgres:17.12-alpine3.25@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-d', 'app', '-U', 'app']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Перехватывает письма: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - '127.0.0.1:${MAILPIT_PORT:-8025}:8025'
+
+volumes:
+  e2e_node_modules:
+  app_var:
+  caddy_data:
+  db_data:
+  node_modules:

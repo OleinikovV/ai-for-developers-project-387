@@ -1,0 +1,11 @@
+emit:
+  - "@typespec/openapi3"
+options:
+  "@typespec/openapi3":
+    # Результат лежит в contract/openapi.yaml и хранится в репозитории.
+    emitter-output-dir: "{project-root}"
+    output-file: openapi.yaml
+    openapi-versions:
+      - "3.0.0"
+    # Лишние поля в ответах считаются нарушением контракта.
+    seal-object-schemas: true

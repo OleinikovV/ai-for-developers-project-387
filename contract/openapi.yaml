@@ -1,0 +1,938 @@
+openapi: 3.0.0
+info:
+  title: Календарь звонков
+  description: |-
+    API календаря звонков. Этот файл — источник истины: из него генерируются
+    openapi.yaml и клиент фронтенда, а тесты бэкенда сверяют с ним ответы.
+    Требования и принятые отступления от них (в том числе вход владельца по
+    паролю) — в docs/spec.md.
+
+    Правила записи:
+    - окно записи — 14 календарных дней начиная с сегодняшнего, оно сдвигается
+    вместе с текущей датой;
+    - часы работы владельца 09:00–18:00 по его часовому поясу (по умолчанию
+    Europe/Moscow), все дни открыты, пока их не закрыло правило доступности;
+    - старты слотов идут с шагом 30 минут от 09:00;
+    - длительность слота равна длительности типа встречи, и встреча целиком
+    помещается в часы работы;
+    - уже начавшиеся слоты не предлагаются;
+    - интервалы полуоткрытые [start, end): пересечения, даже частичные и между
+    разными типами, запрещены, а следующая встреча может начаться в момент
+    окончания предыдущей;
+    - правила действуют и для одновременных запросов: из двух пересекающихся
+    записей принимается одна, вторая получает 409.
+
+    Все моменты времени передаются в UTC в формате RFC 3339.
+  version: 0.0.0
+tags:
+  - name: public
+  - name: auth
+  - name: owner
+paths:
+  /api/auth/login:
+    post:
+      operationId: login
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+  /api/auth/logout:
+    post:
+      operationId: logout
+      parameters: []
+      responses:
+        '204':
+          description: There is no content to send for this request, but the headers may be useful.
+      tags:
+        - auth
+  /api/auth/me:
+    get:
+      operationId: getMe
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - auth
+  /api/calendar:
+    get:
+      operationId: getDefaultCalendar
+      description: 'Единственный календарь приложения: с него начинается главная страница.'
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarProfile'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - public
+  /api/calendars/{slug}:
+    get:
+      operationId: getCalendar
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarProfile'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - public
+  /api/calendars/{slug}/bookings:
+    post:
+      operationId: createBooking
+      description: Запись на свободный слот. 409 — время занято, закрыто или уже недоступно.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingConfirmation'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingInput'
+  /api/calendars/{slug}/event-types:
+    get:
+      operationId: listEventTypes
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventType'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - public
+  /api/calendars/{slug}/event-types/{eventTypeId}/nearest-slot:
+    get:
+      operationId: getNearestSlot
+      description: |-
+        Ближайший свободный слот в окне записи, который начинается позже after
+        (по умолчанию — позже текущего момента).
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: eventTypeId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearestSlot'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - public
+  /api/calendars/{slug}/event-types/{eventTypeId}/slots:
+    get:
+      operationId: listSlots
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: eventTypeId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlotCalendar'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - public
+  /api/owner/availability-rules:
+    get:
+      operationId: listAvailabilityRules
+      description: Системные правила и правила владельца.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AvailabilityRule'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+    post:
+      operationId: createAvailabilityRule
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityRule'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvailabilityRuleInput'
+  /api/owner/availability-rules/{id}:
+    delete:
+      operationId: deleteAvailabilityRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '204':
+          description: There is no content to send for this request, but the headers may be useful.
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+  /api/owner/bookings:
+    get:
+      operationId: listUpcomingBookings
+      description: Предстоящие и идущие сейчас встречи всех типов, ближайшие первыми.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwnerBooking'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+  /api/owner/event-types:
+    get:
+      operationId: listOwnerEventTypes
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwnerEventType'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+    post:
+      operationId: createEventType
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerEventType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventTypeInput'
+  /api/owner/event-types/{id}:
+    put:
+      operationId: updateEventType
+      description: |-
+        Уже созданные встречи сохраняют своё время окончания.
+        409 primary_event_type_required — основной тип нельзя скрыть.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerEventType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Действие нарушает правило основного типа встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventTypeInput'
+  /api/owner/event-types/{id}/primary:
+    put:
+      operationId: makeEventTypePrimary
+      description: |-
+        Сделать тип встречи основным; отметка с прежнего основного снимается.
+        409 event_type_hidden — скрытый тип нельзя сделать основным.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerEventType'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Действие нарушает правило основного типа встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
+components:
+  schemas:
+    ApiError:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: 'Машинный код: slot_unavailable, validation_failed, unauthorized и другие.'
+        message:
+          type: string
+        violations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Violation'
+      additionalProperties:
+        not: {}
+    AvailabilityRule:
+      type: object
+      required:
+        - id
+        - system
+        - type
+        - comment
+      properties:
+        id:
+          type: integer
+          format: int32
+        system:
+          type: boolean
+          description: Системное правило действует на все календари и управляется только из консоли.
+        type:
+          $ref: '#/components/schemas/RuleType'
+        comment:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        startTime:
+          type: string
+          description: ЧЧ:ММ по часам владельца.
+        endTime:
+          type: string
+        weekday:
+          type: integer
+          format: int32
+          description: 1 — понедельник, 7 — воскресенье.
+      additionalProperties:
+        not: {}
+    AvailabilityRuleInput:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          $ref: '#/components/schemas/RuleType'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        startTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        endTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        weekday:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+        comment:
+          type: string
+          maxLength: 255
+          default: ''
+      additionalProperties:
+        not: {}
+    BookingConfirmation:
+      type: object
+      required:
+        - id
+        - eventTypeTitle
+        - startsAt
+        - endsAt
+        - guestName
+      properties:
+        id:
+          type: integer
+          format: int32
+        eventTypeTitle:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        guestName:
+          type: string
+      additionalProperties:
+        not: {}
+    BookingInput:
+      type: object
+      required:
+        - eventTypeId
+        - startsAt
+        - guestName
+        - guestEmail
+      properties:
+        eventTypeId:
+          type: integer
+          format: int32
+        startsAt:
+          type: string
+          format: date-time
+          description: Значение startsAt из списка свободных слотов.
+        guestName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        guestEmail:
+          type: string
+          maxLength: 180
+          format: email
+      additionalProperties:
+        not: {}
+    CalendarProfile:
+      type: object
+      required:
+        - slug
+        - name
+        - timeZone
+        - workdayStartsAt
+        - workdayEndsAt
+        - slotStepMinutes
+        - bookingWindowDays
+      properties:
+        slug:
+          type: string
+          description: Часть публичной ссылки /book/{slug}.
+        name:
+          type: string
+        timeZone:
+          type: string
+          description: Часовой пояс IANA, в котором заданы часы работы.
+        workdayStartsAt:
+          type: string
+          description: Начало рабочего дня, ЧЧ:ММ.
+        workdayEndsAt:
+          type: string
+          description: Конец рабочего дня, ЧЧ:ММ.
+        slotStepMinutes:
+          type: integer
+          format: int32
+          description: Шаг между доступными стартами, минуты.
+        bookingWindowDays:
+          type: integer
+          format: int32
+          description: Сколько календарных дней открыто для записи, считая сегодня.
+      additionalProperties:
+        not: {}
+      description: Календарь владельца и правила расчёта слотов.
+    EventType:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - durationMinutes
+        - primary
+      properties:
+        id:
+          type: integer
+          format: int32
+        title:
+          type: string
+        description:
+          type: string
+        durationMinutes:
+          type: integer
+          format: int32
+          description: Длительность встречи и слота, минуты.
+        primary:
+          type: boolean
+          description: 'Основной тип встречи: на него ведёт быстрая запись с главной страницы.'
+      additionalProperties:
+        not: {}
+      description: Тип встречи, доступный гостю.
+    EventTypeInput:
+      type: object
+      required:
+        - title
+        - description
+        - durationMinutes
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 5
+          maximum: 540
+          description: Кратна 5 минутам.
+        active:
+          type: boolean
+          default: true
+      additionalProperties:
+        not: {}
+    LoginInput:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      additionalProperties:
+        not: {}
+    Me:
+      type: object
+      required:
+        - email
+        - name
+        - slug
+        - timeZone
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        timeZone:
+          type: string
+      additionalProperties:
+        not: {}
+    NearestSlot:
+      type: object
+      required:
+        - timeZone
+      properties:
+        timeZone:
+          type: string
+        slot:
+          allOf:
+            - $ref: '#/components/schemas/Slot'
+          description: Нет, если в окне записи свободного времени не осталось.
+      additionalProperties:
+        not: {}
+      description: Ближайший свободный слот для быстрой записи.
+    OwnerBooking:
+      type: object
+      required:
+        - id
+        - eventTypeTitle
+        - startsAt
+        - endsAt
+        - guestName
+        - guestEmail
+      properties:
+        id:
+          type: integer
+          format: int32
+        eventTypeTitle:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        guestName:
+          type: string
+        guestEmail:
+          type: string
+      additionalProperties:
+        not: {}
+    OwnerEventType:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - durationMinutes
+        - active
+        - primary
+      properties:
+        id:
+          type: integer
+          format: int32
+        title:
+          type: string
+        description:
+          type: string
+        durationMinutes:
+          type: integer
+          format: int32
+        active:
+          type: boolean
+          description: Скрытые типы не показываются гостям.
+        primary:
+          type: boolean
+          description: |-
+            Основной тип встречи ровно один среди активных типов владельца:
+            его нельзя скрыть, пока основным не отмечен другой тип.
+      additionalProperties:
+        not: {}
+      description: Тип встречи в кабинете владельца.
+    RuleType:
+      type: string
+      enum:
+        - day
+        - interval
+        - weekly
+      description: day — закрыть дни, interval — закрыть время в эти дни, weekly — повтор по дню недели.
+    Slot:
+      type: object
+      required:
+        - startsAt
+        - endsAt
+      properties:
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+      additionalProperties:
+        not: {}
+    SlotCalendar:
+      type: object
+      required:
+        - timeZone
+        - durationMinutes
+        - days
+      properties:
+        timeZone:
+          type: string
+        durationMinutes:
+          type: integer
+          format: int32
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlotDay'
+          description: Все дни окна записи по порядку, в том числе без свободных слотов.
+      additionalProperties:
+        not: {}
+    SlotDay:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          format: date
+          description: Дата по часам владельца.
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slot'
+      additionalProperties:
+        not: {}
+    Violation:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+      additionalProperties:
+        not: {}

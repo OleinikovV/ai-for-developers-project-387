@@ -1,0 +1,8 @@
+framework:
+    messenger:
+        transports:
+            # По умолчанию sync:// (см. .env): отдельный обработчик очереди не нужен.
+            async: '%env(MESSENGER_TRANSPORT_DSN)%'
+
+        routing:
+            Symfony\Component\Mailer\Messenger\SendEmailMessage: async
