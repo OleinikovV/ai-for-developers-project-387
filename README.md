@@ -219,6 +219,32 @@ make check
 
 Нужны секреты репозитория: `OPENCODE_API_KEY` (ключ OpenCode) и `AGENT_GITHUB_TOKEN` (fine-grained токен только этого репозитория с правами **Contents**, **Issues** и **Pull requests: Read and write**). Модель задаётся флагом `--model` в workflow, версия CLI — в `.github/opencode`.
 
+## Автотриаж новых обращений
+
+Временный эксперимент: в течение суток каждое новое issue доверенного автора (`OWNER`, `COLLABORATOR`, `MEMBER`) без команды `/oc` запускает OpenCode. Агент выполняет скилл `to-spec`, публикует спецификацию отдельным issue с меткой `ready-for-agent` и оставляет в исходном обращении один комментарий со ссылкой на неё на языке обращения. Код репозитория он не меняет, pull request не открывает, обращение не закрывает и не редактирует.
+
+**Суточное окно.** Начало задаётся переменной репозитория `AUTOTRIAGE_START` в UTC (`2026-01-31T09:00:00Z`, именно с `Z`), конец — ровно через 24 часа. Разбираются обращения, созданные в интервале `[начало, конец)`. Без переменной автотриаж выключен; значение в другом формате роняет запуск. После окончания окна workflow запускается, но агента не вызывает.
+
+**Что пропускается:** обращения от ботов и недоверенных авторов, созданные вне окна, содержащие маркер автотриажа (то есть его собственные результаты) и уже разобранные — с маркерным комментарием агента. Повторный запуск после сбоя не дублирует опубликованную спецификацию.
+
+**Если агент упал** или вышел по таймауту (запуск агента — 10 минут, job — 15), либо не опубликовал спецификацию и комментарий, job падает. Созданные issues не удаляются.
+
+**Права.** Workflow использует только `GITHUB_TOKEN` с правами `contents: read` и `issues: write`, checkout не сохраняет учётные данные. Нужен секрет `OPENCODE_API_KEY`. `AGENT_GITHUB_TOKEN` автотриажу не нужен, его права не меняются: **Contents**, **Issues** и **Pull requests**, без **Workflows**.
+
+**Включить.** Токен агента не может пушить workflow-файлы, поэтому готовый workflow лежит в [.github/pending-workflows/auto-triage.yml](.github/pending-workflows/auto-triage.yml), и владелец применяет его вручную. Когда `scripts/auto-triage.mjs` уже в `master`:
+
+```bash
+gh variable set AUTOTRIAGE_START --body "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+mkdir -p .github/workflows
+cp .github/pending-workflows/auto-triage.yml .github/workflows/
+make lint-workflows && make check
+git add .github/workflows/auto-triage.yml
+git commit -m "ci: включить автотриаж новых обращений"
+git push
+```
+
+**Выключить** раньше конца окна: `gh variable delete AUTOTRIAGE_START`.
+
 ## Ограничения
 
 - `compose.yaml` рассчитан на локальную разработку; для production есть отдельный корневой `Dockerfile`.
