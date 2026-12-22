@@ -1,9 +1,11 @@
 # Все команды выполняются в Docker: PHP и Node на машине не нужны.
 PHP = docker compose run --rm app
 NODE = docker compose run --rm --no-deps web
+JACTIONLINT = docker run --rm --network none -v "$(CURDIR)":/repo:ro -w /repo \
+	ghcr.io/jdx/jactionlint:2.7.2@sha256:9fe82187b1e90d2abe4b479546913ff6fbdf7efb7e7b3a83e2dd82c4cb2ad8ad
 GENERATED = contract/openapi.yaml frontend/src/api/generated
 
-.PHONY: up down logs generate check-generated check test lint e2e fix race reset
+.PHONY: up down logs generate check-generated check test lint lint-workflows e2e fix race reset
 
 up: ## Запустить проект: http://localhost:8080
 	docker compose up --build
@@ -35,7 +37,10 @@ test:
 		&& bin/phpunit'
 	$(NODE) sh -c 'npm ci --no-audit --no-fund && npm test -w frontend && npm run build -w frontend'
 
-lint: ## Статический анализ, стиль и проверка типов
+lint-workflows: ## Проверить GitHub Actions workflow (jactionlint)
+	$(JACTIONLINT) --no-color
+
+lint: lint-workflows ## Статический анализ, стиль и проверка типов
 	$(PHP) sh -c 'composer install -q && bin/console cache:warmup -q \
 		&& bin/console doctrine:database:create --env=test --if-not-exists \
 		&& bin/console doctrine:migrations:migrate --env=test --no-interaction -q \

@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Новый push в ветку отменяет устаревшую проверку; прогоны тегов не отменяются.
+concurrency:
+  group: project-check-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
