@@ -120,21 +120,91 @@ test('чужие спецификации и маркер от человека 
   assert.equal(select({ issues }).spec, null);
 });
 
-const verify = (input = {}) => verifyResult({ number: 12, comments: [botComment], issues: [specIssue()], ...input });
+const ticket = (number, position, after = 'none', over = {}) => ({
+  number,
+  body: `Тикет\n<!-- auto-triage:ticket of=12 n=${position} after=${after} -->`,
+  user: { login: 'github-actions[bot]' },
+  labels: [{ name: 'ready-for-agent' }],
+  ...over,
+});
+// Форма `gh issue list --json number,parent,blockedBy`.
+const link = (number, parent, blockers = []) => ({
+  number,
+  parent: parent ? { number: parent } : null,
+  blockedBy: { nodes: blockers.map((n) => ({ number: n })), totalCount: blockers.length },
+});
+const comment = (body) => ({ ...botComment, body: `${body}\n<!-- auto-triage:result -->` });
 
-test('результат принят: одна спецификация с меткой и один комментарий со ссылкой на неё', () => {
+const published = [specIssue(), ticket(14, '1/2'), ticket(15, '2/2', '1')];
+const linked = [link(14, 13), link(15, 13, [14])];
+const summary = comment('Спецификация: #13, тикеты: #14, #15');
+
+const verify = (input = {}) =>
+  verifyResult({ number: 12, comments: [summary], issues: published, links: linked, ...input });
+
+test('результат принят: спецификация, её тикеты-подзадачи с блокировками и комментарий со всеми ссылками', () => {
   assert.equal(verify(), null);
-  const linked = { ...botComment, body: 'https://github.com/o/r/issues/13\n<!-- auto-triage:result -->' };
-  assert.equal(verify({ comments: [linked] }), null);
+  const urls = comment('https://github.com/o/r/issues/13 https://github.com/o/r/issues/14 #15');
+  assert.equal(verify({ comments: [urls] }), null);
 });
 
 test('неполный или задвоенный результат — ошибка', () => {
-  assert.match(verify({ issues: [] }), /спецификац/);
-  assert.match(verify({ issues: [specIssue(), specIssue({ number: 14 })] }), /спецификац/);
-  assert.match(verify({ issues: [specIssue({ labels: [] })] }), /ready-for-agent/);
+  assert.match(verify({ issues: published.slice(1) }), /спецификац/);
+  assert.match(verify({ issues: [...published, specIssue({ number: 16 })] }), /спецификац/);
+  assert.match(verify({ issues: [specIssue({ labels: [] }), ...published.slice(1)] }), /ready-for-agent/);
   assert.match(verify({ comments: [] }), /комментари/);
-  assert.match(verify({ comments: [botComment, botComment] }), /комментари/);
-  assert.match(verify({ comments: [{ ...botComment, body: '#130\n<!-- auto-triage:result -->' }] }), /ссылк/);
+  assert.match(verify({ comments: [summary, summary] }), /комментари/);
+  assert.match(verify({ comments: [comment('#130 #14 #15')] }), /ссылк.*#13/);
+  assert.match(verify({ comments: [comment('#13 #14 #150')] }), /ссылк.*#15/);
+});
+
+test('тикеты должны покрывать разбиение целиком и без дублей', () => {
+  const spec = specIssue();
+  assert.match(verify({ issues: [spec] }), /тикет/);
+  assert.match(verify({ issues: [spec, ticket(14, '1/2')] }), /тикет/);
+  assert.match(verify({ issues: [...published, ticket(16, '2/2', '1')] }), /тикет/);
+  assert.match(verify({ issues: [spec, ticket(14, '1/2'), ticket(15, '2/3', '1')] }), /тикет/);
+  const unparsable = ticket(15, '2/2', '1', { body: '<!-- auto-triage:ticket of=12 -->' });
+  assert.match(verify({ issues: [spec, ticket(14, '1/2'), unparsable] }), /маркер.*#15/);
+});
+
+test('тикет чужого обращения или от человека не считается тикетом', () => {
+  const foreign = [
+    ticket(16, '1/1', 'none', { body: '<!-- auto-triage:ticket of=120 n=1/1 after=none -->' }),
+    ticket(17, '1/2', 'none', { user: { login: 'owner' } }),
+  ];
+  assert.equal(verify({ issues: [...published, ...foreign] }), null);
+});
+
+test('каждый тикет — подзадача спецификации с меткой ready-for-agent', () => {
+  const unlabeled = [specIssue(), ticket(14, '1/2', 'none', { labels: [] }), ticket(15, '2/2', '1')];
+  assert.match(verify({ issues: unlabeled }), /#14.*ready-for-agent/);
+  assert.match(verify({ links: [link(14, 13), link(15, null, [14])] }), /#15.*подзадач/);
+  assert.match(verify({ links: [link(14, 12), link(15, 13, [14])] }), /#14.*подзадач/);
+  assert.match(verify({ links: [link(14, 13)] }), /#15.*подзадач/);
+});
+
+test('нативные блокировки совпадают с порядком выполнения', () => {
+  assert.match(verify({ links: [link(14, 13), link(15, 13)] }), /#15.*блокиров/);
+  assert.match(verify({ links: [link(14, 13, [15]), link(15, 13, [14])] }), /#14.*блокиров/);
+  // Блокирующий тикет публикуется раньше: ссылка вперёд или на себя означает цикл.
+  const cycle = [specIssue(), ticket(14, '1/2', '2'), ticket(15, '2/2', '1')];
+  assert.match(verify({ issues: cycle, links: [link(14, 13, [15]), link(15, 13, [14])] }), /#14.*блокиров/);
+});
+
+test('тикеты, опубликованные до сбоя, передаются повторному прогону', () => {
+  assert.deepEqual(select().tickets, []);
+  // Комментария ещё нет: прогон упал между тикетами и комментарием.
+  assert.deepEqual(select({ issues: [specIssue(), ticket(14, '1/3')] }), {
+    run: true,
+    reason: 'обращение подходит',
+    spec: 13,
+    tickets: [14],
+  });
+});
+
+test('созданный тикет не запускает автотриаж', () => {
+  assert.equal(select({ event: opened({ body: ticket(14, '1/1').body }) }).run, false);
 });
 
 test('CLI: select пишет решение в GITHUB_OUTPUT, verify падает без результата', (t) => {
@@ -152,16 +222,16 @@ test('CLI: select пишет решение в GITHUB_OUTPUT, verify падае�
   };
   const script = fileURLToPath(new URL('./auto-triage.mjs', import.meta.url));
   // gh api --paginate --slurp отдаёт массив страниц.
-  const run = (command, comments, issues) =>
-    spawnSync(process.execPath, [script, command, file('comments.json', [comments]), file('issues.json', [issues])], {
-      env,
-      encoding: 'utf8',
-    });
+  const run = (command, comments, issues, links) => {
+    const args = [script, command, file('comments.json', [comments]), file('issues.json', [issues])];
+    if (links) args.push(file('links.json', links)); // `gh issue list --json` отдаёт плоский массив.
+    return spawnSync(process.execPath, args, { env, encoding: 'utf8' });
+  };
 
-  assert.equal(run('select', [], [specIssue()]).status, 0);
-  assert.equal(readFileSync(output, 'utf8'), 'run=true\nspec=13\n');
-  assert.equal(run('verify', [botComment], [specIssue()]).status, 0);
-  const failed = run('verify', [], []);
+  assert.equal(run('select', [], published).status, 0);
+  assert.equal(readFileSync(output, 'utf8'), 'run=true\nspec=13\ntickets=14 15\n');
+  assert.equal(run('verify', [summary], published, linked).status, 0);
+  const failed = run('verify', [], [], []);
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /::error::/);
 });
