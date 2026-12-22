@@ -101,6 +101,12 @@ class Booking
         return $this->status;
     }
 
+    /** Отменённая встреча больше не занимает время и не мешает новой записи. */
+    public function cancel(): void
+    {
+        $this->status = BookingStatus::Cancelled;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;

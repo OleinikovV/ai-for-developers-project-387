@@ -74,6 +74,38 @@ final class OwnerApiTest extends ApiTestCase
         self::assertSame('guest@example.com', $bookings[0]['guestEmail']);
     }
 
+    public function testOwnerCancelsBookingAndFreesTime(): void
+    {
+        $booking = $this->book($this->short, '2026-12-14 10:00');
+        $this->loginAsOwner();
+
+        self::assertCount(1, $this->api('GET', '/api/owner/bookings'));
+        $this->api('DELETE', '/api/owner/bookings/'.$booking['id'], expectedStatus: 204);
+
+        self::assertSame([], $this->api('GET', '/api/owner/bookings'));
+        self::assertSame(
+            'cancelled',
+            $this->connection()->fetchOne('SELECT status FROM booking WHERE id = ?', [$booking['id']]),
+        );
+        // Повторная отмена уже отменённой встречи ничего не меняет.
+        $this->api('DELETE', '/api/owner/bookings/'.$booking['id'], expectedStatus: 204);
+        // Освободившееся время снова доступно гостю.
+        $this->book($this->short, '2026-12-14 10:00');
+    }
+
+    public function testBookingCancellationRequiresLoginAndExistingBooking(): void
+    {
+        $booking = $this->book($this->short, '2026-12-14 10:00');
+
+        self::assertSame(
+            'unauthorized',
+            $this->api('DELETE', '/api/owner/bookings/'.$booking['id'], expectedStatus: 401)['code'],
+        );
+
+        $this->loginAsOwner();
+        self::assertSame('not_found', $this->api('DELETE', '/api/owner/bookings/999999', expectedStatus: 404)['code']);
+    }
+
     public function testOwnerManagesEventTypes(): void
     {
         $this->book($this->short, '2026-12-14 10:00');

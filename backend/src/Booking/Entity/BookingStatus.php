@@ -5,6 +5,6 @@ namespace App\Booking\Entity;
 enum BookingStatus: string
 {
     case Confirmed = 'confirmed';
-    /** Интерфейса отмены пока нет; отменённая встреча не занимает время. */
+    /** Отменённая встреча не занимает время и не мешает новой записи. */
     case Cancelled = 'cancelled';
 }

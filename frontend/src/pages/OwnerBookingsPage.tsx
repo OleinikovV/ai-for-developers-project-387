@@ -1,14 +1,25 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 
-import { call } from '../api/call';
-import { listUpcomingBookings, type Me } from '../api/generated';
+import { ApiFailure, asFailure, call } from '../api/call';
+import { cancelBooking, listUpcomingBookings, type Me } from '../api/generated';
 import { dateTime, time } from '../lib/format';
 import { useLoad } from '../lib/useLoad';
 
 export function OwnerBookingsPage({ me }: { me: Me }) {
-  const { data, error } = useLoad(useCallback(() => call(listUpcomingBookings()), []));
+  const { data, error, reload } = useLoad(useCallback(() => call(listUpcomingBookings()), []));
+  const [failure, setFailure] = useState<ApiFailure>();
   const link = `/book/${me.slug}`;
+
+  const cancel = async (id: number) => {
+    setFailure(undefined);
+    try {
+      await call(cancelBooking({ path: { id } }));
+      reload();
+    } catch (reason) {
+      setFailure(asFailure(reason));
+    }
+  };
 
   return (
     <>
@@ -16,7 +27,7 @@ export function OwnerBookingsPage({ me }: { me: Me }) {
       <p>
         Ссылка для гостей: <Link to={link}>{window.location.origin + link}</Link>
       </p>
-      {error && <p className="flash flash-error">{error.message}</p>}
+      {(error || failure) && <p className="flash flash-error">{(error ?? failure)?.message}</p>}
       {data?.length === 0 && <p>Пока никто не записался.</p>}
       {data && data.length > 0 && (
         <>
@@ -28,6 +39,7 @@ export function OwnerBookingsPage({ me }: { me: Me }) {
                 <th>Тип встречи</th>
                 <th>Гость</th>
                 <th>Почта</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -41,6 +53,11 @@ export function OwnerBookingsPage({ me }: { me: Me }) {
                   <td>{booking.guestName}</td>
                   <td>
                     <a href={`mailto:${booking.guestEmail}`}>{booking.guestEmail}</a>
+                  </td>
+                  <td>
+                    <button type="button" className="link" onClick={() => cancel(booking.id)}>
+                      Отменить
+                    </button>
                   </td>
                 </tr>
               ))}
