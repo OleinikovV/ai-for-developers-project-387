@@ -69,6 +69,22 @@ docker compose up --build
 
 Занятые порты меняются так: `HTTP_PORT=9080 API_PORT=9081 MAILPIT_PORT=9025 docker compose up`.
 
+### Логи
+
+Логи всех сервисов:
+
+```bash
+docker compose logs -f
+```
+
+Логи одного сервиса — укажите его имя, например для приложения:
+
+```bash
+docker compose logs -f app
+```
+
+Доступные сервисы: `web`, `app`, `database`, `mailpit`.
+
 ## Production-образ и деплой
 
 В корне лежит `Dockerfile`: один образ с фронтендом, бэкендом (FrankenPHP) и встроенным PostgreSQL. Контейнер стартует сам и слушает порт из переменной `PORT` (по умолчанию 8080). Внешняя база не нужна.
