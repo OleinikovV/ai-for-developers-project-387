@@ -219,6 +219,8 @@ make check
 
 Нужны секреты репозитория: `OPENCODE_API_KEY` (ключ OpenCode) и `AGENT_GITHUB_TOKEN` (fine-grained токен только этого репозитория с правами **Contents**, **Issues** и **Pull requests: Read and write**). Модель задаётся флагом `--model` в workflow, версия CLI — в `.github/opencode`.
 
+Права Workflows у токена нет, поэтому изменения workflow лежат в `.github/pending-workflows/`, и владелец применяет их вручную после слияния pull request: `cp .github/pending-workflows/opencode.yml .github/workflows/opencode.yml`, затем коммит и push. Эта версия увеличивает таймауты и роняет запуск, если коммиты агента не запушены или ветка осталась без pull request.
+
 ## Ограничения
 
 - `compose.yaml` рассчитан на локальную разработку; для production есть отдельный корневой `Dockerfile`.
