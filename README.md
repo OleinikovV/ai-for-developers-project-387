@@ -211,11 +211,11 @@ make check
 
 `make fix` исправляет стиль кода. `make lint-workflows` (входит в `make lint`) проверяет только GitHub Actions workflow.
 
-## OpenCode в issues
+## OpenCode в issues и pull request
 
-Владелец или участник репозитория может спросить агента в issue комментарием, который начинается с `/oc `, например `/oc explain this issue`. [Workflow](.github/workflows/opencode.yml) запускает OpenCode, агент читает код основной ветки и отвечает комментарием; менять файлы, выполнять команды и ходить в сеть ему запрещено. Ответ публикуется от имени владельца токена. Комментарии в pull request не обрабатываются.
+Владелец или участник репозитория может дать агенту задачу комментарием с `/oc` или `/opencode` в issue, обсуждении pull request или у строки кода. [Workflow](.github/workflows/opencode.yml) запускает OpenCode: агент читает обсуждение, отвечает комментарием, а для изменений кода коммитит, делает push и открывает pull request. Команды он выполняет без подтверждений.
 
-Нужны секреты репозитория: `OPENCODE_API_KEY` (ключ OpenCode Zen) и `AGENT_GITHUB_TOKEN` (fine-grained токен только этого репозитория с правом **Issues: Read and write**). Модель задаётся переменной `MODEL` в workflow, версия CLI — в `.github/opencode`.
+Нужны секреты репозитория: `OPENCODE_API_KEY` (ключ OpenCode) и `AGENT_GITHUB_TOKEN` (fine-grained токен только этого репозитория с правами **Contents**, **Issues** и **Pull requests: Read and write**). Модель задаётся флагом `--model` в workflow, версия CLI — в `.github/opencode`.
 
 ## Ограничения
 
