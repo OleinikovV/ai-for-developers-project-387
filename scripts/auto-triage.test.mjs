@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stubGh } from './stub-gh.mjs';
 import { selectIssue, verifyResult } from './auto-triage.mjs';
 
 const START = '2026-12-24T09:00:00Z';
@@ -23,7 +24,8 @@ function opened(issue = {}) {
   };
 }
 
-const select = (input = {}) => selectIssue({ event: opened(), start: START, comments: [], issues: [], ...input });
+const select = (input = {}) =>
+  selectIssue({ event: opened(), start: START, comments: [], issues: [], links: [], ...input });
 const createdAt = (created_at) => select({ event: opened({ created_at }) }).run;
 
 test('обращение доверенного автора внутри суточного окна запускает автотриаж', () => {
@@ -62,10 +64,6 @@ test('обращение без тела подходит', () => {
 });
 
 const botComment = { user: { login: 'github-actions[bot]' }, body: 'Спецификация: #13\n<!-- auto-triage:result -->' };
-
-test('уже разобранное обращение не запускает автотриаж повторно', () => {
-  assert.equal(select({ comments: [botComment] }).run, false);
-});
 
 test('маркер в комментарии человека и обычный комментарий бота не мешают запуску', () => {
   const quoted = { ...botComment, user: { login: 'owner' } };
@@ -133,7 +131,7 @@ const link = (number, parent, blockers = []) => ({
   parent: parent ? { number: parent } : null,
   blockedBy: { nodes: blockers.map((n) => ({ number: n })), totalCount: blockers.length },
 });
-const comment = (body) => ({ ...botComment, body: `${body}\n<!-- auto-triage:result -->` });
+const comment = (body) => ({ ...botComment, id: 501, body: `${body}\n<!-- auto-triage:result -->` });
 
 const published = [specIssue(), ticket(14, '1/2'), ticket(15, '2/2', '1')];
 const linked = [link(14, 13), link(15, 13, [14])];
@@ -200,36 +198,57 @@ test('тикеты, опубликованные до сбоя, передают
     reason: 'обращение подходит',
     spec: 13,
     tickets: [14],
+    comment: null,
   });
+});
+
+test('уже разобранное обращение не запускает автотриаж повторно', () => {
+  assert.equal(select({ comments: [summary], issues: published, links: linked }).run, false);
+});
+
+test('комментарий результата при непройденной проверке не делает повторный прогон зелёным', () => {
+  // Агент оставил комментарий, но не выставил блокировку: проверка упала, повторный прогон чинит.
+  const rerun = select({ comments: [summary], issues: published, links: [link(14, 13), link(15, 13)] });
+  assert.equal(rerun.run, true);
+  assert.equal(rerun.spec, 13);
+  assert.deepEqual(rerun.tickets, [14, 15]);
+  assert.equal(rerun.comment, summary.id);
 });
 
 test('созданный тикет не запускает автотриаж', () => {
   assert.equal(select({ event: opened({ body: ticket(14, '1/1').body }) }).run, false);
 });
 
-test('CLI: select пишет решение в GITHUB_OUTPUT, verify падает без результата', (t) => {
+test('CLI: сам читает GitHub, select пишет решение в GITHUB_OUTPUT, verify падает без результата', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'auto-triage-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = (name, data) => {
-    writeFileSync(join(dir, name), JSON.stringify(data));
-    return join(dir, name);
-  };
+  writeFileSync(join(dir, 'event.json'), JSON.stringify(opened()));
   const output = join(dir, 'output');
-  const env = {
-    AUTOTRIAGE_START: START,
-    GITHUB_EVENT_PATH: file('event.json', opened()),
-    GITHUB_OUTPUT: output,
-  };
   const script = fileURLToPath(new URL('./auto-triage.mjs', import.meta.url));
-  // gh api --paginate --slurp отдаёт массив страниц.
   const run = (command, comments, issues, links) => {
-    const args = [script, command, file('comments.json', [comments]), file('issues.json', [issues])];
-    if (links) args.push(file('links.json', links)); // `gh issue list --json` отдаёт плоский массив.
-    return spawnSync(process.execPath, args, { env, encoding: 'utf8' });
+    // gh api --paginate --slurp отдаёт массив страниц, gh issue list --json — плоский массив.
+    const env = stubGh(dir, {
+      'repos/o/r/issues/12/comments': [comments],
+      'repos/o/r/issues': [issues],
+      'issue list': links,
+    });
+    rmSync(output, { force: true });
+    return spawnSync(process.execPath, [script, command], {
+      env: {
+        ...env,
+        AUTOTRIAGE_START: START,
+        GITHUB_EVENT_PATH: join(dir, 'event.json'),
+        GITHUB_OUTPUT: output,
+        GITHUB_REPOSITORY: 'o/r',
+      },
+      encoding: 'utf8',
+    });
   };
 
-  assert.equal(run('select', [], published).status, 0);
-  assert.equal(readFileSync(output, 'utf8'), 'run=true\nspec=13\ntickets=14 15\n');
+  assert.equal(run('select', [], published, linked).status, 0);
+  assert.equal(readFileSync(output, 'utf8'), 'run=true\nspec=13\ntickets=14 15\ncomment=\n');
+  assert.equal(run('select', [summary], published, []).status, 0);
+  assert.equal(readFileSync(output, 'utf8'), 'run=true\nspec=13\ntickets=14 15\ncomment=501\n');
   assert.equal(run('verify', [summary], published, linked).status, 0);
   const failed = run('verify', [], [], []);
   assert.equal(failed.status, 1);

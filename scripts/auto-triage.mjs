@@ -1,8 +1,8 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ghJson, TRUSTED } from './agent-discussion.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TRUSTED = ['OWNER', 'COLLABORATOR', 'MEMBER'];
 const UTC_MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const ACTIONS_BOT = 'github-actions[bot]';
 const ANY_MARKER = '<!-- auto-triage:';
@@ -19,17 +19,20 @@ function parseStart(start) {
   return time;
 }
 
-const isResult = (comment) => comment.user?.login === ACTIONS_BOT && comment.body?.includes(RESULT_MARKER);
+/** Обращение или комментарий, опубликованные автотриажем: от бота и со скрытым маркером. */
+const botMarked = (item, marker) => item.user?.login === ACTIONS_BOT && Boolean(item.body?.includes(marker));
+const isResult = (comment) => botMarked(comment, RESULT_MARKER);
 
 /** Спецификации обращения `number`, опубликованные автотриажем. */
 const specsOf = (number, issues) =>
-  issues.filter((i) => i.user?.login === ACTIONS_BOT && i.body?.includes(`<!-- auto-triage:source=${number} -->`));
+  issues.filter((i) => botMarked(i, `<!-- auto-triage:source=${number} -->`));
 
 /**
- * Нужно ли запускать автотриаж по событию `issues.opened`: { run, reason, spec, tickets }.
- * `spec` и `tickets` — номера спецификации и тикетов, уже опубликованных прошлым прогоном.
+ * Нужно ли запускать автотриаж по событию `issues.opened`: { run, reason, spec, tickets, comment }.
+ * `spec`, `tickets` и `comment` — номера спецификации и тикетов и id комментария результата,
+ * уже опубликованных прошлым прогоном.
  */
-export function selectIssue({ event, start, comments, issues }) {
+export function selectIssue({ event, start, comments, issues, links }) {
   if (!start) return skip('автотриаж выключен: AUTOTRIAGE_START не задан');
   const windowStart = parseStart(start);
 
@@ -37,15 +40,19 @@ export function selectIssue({ event, start, comments, issues }) {
   if (event.action !== 'opened' || !issue?.number || !issue.user || issue.pull_request) {
     return skip('событие не является созданием обращения');
   }
-  const age = Date.parse(issue.created_at) - windowStart;
-  if (!(age >= 0 && age < DAY_MS)) return skip('обращение создано вне суточного окна');
+  const sinceStart = Date.parse(issue.created_at) - windowStart;
+  if (!(sinceStart >= 0 && sinceStart < DAY_MS)) return skip('обращение создано вне суточного окна');
   if (issue.user.type === 'Bot') return skip('автор — бот');
   if (!TRUSTED.includes(issue.author_association)) return skip('автор не входит в число доверенных');
   if (issue.body?.includes(ANY_MARKER)) return skip('обращение само является результатом автотриажа');
-  if (comments.some(isResult)) return skip('обращение уже разобрано');
+  const result = comments.find(isResult);
+  // Один комментарий ещё не означает успех: иначе повторный запуск позеленил бы упавший прогон.
+  const problem = result && verifyResult({ number: issue.number, comments, issues, links });
+  if (result && !problem) return skip('обращение уже разобрано');
   return {
     run: true,
-    reason: 'обращение подходит',
+    reason: problem ? `прошлый прогон не прошёл проверку: ${problem}` : 'обращение подходит',
+    comment: result?.id ?? null,
     spec: specsOf(issue.number, issues)[0]?.number ?? null,
     tickets: ticketsOf(issue.number, issues).map((ticket) => ticket.number),
   };
@@ -56,7 +63,7 @@ const mentions = (body, number) => new RegExp(`(#|/issues/)${number}(?!\\d)`).te
 
 /** Тикеты обращения `number`, опубликованные автотриажем. */
 const ticketsOf = (number, issues) =>
-  issues.filter((i) => i.user?.login === ACTIONS_BOT && i.body?.includes(`<!-- auto-triage:ticket of=${number} `));
+  issues.filter((i) => botMarked(i, `<!-- auto-triage:ticket of=${number} `));
 
 /** Место тикета в разбиении: `n=2/4 after=1` — второй из четырёх, после первого. */
 function planOf(ticket) {
@@ -71,15 +78,18 @@ function verifyTickets({ spec, tickets, links }) {
   if (tickets.length === 0) return `у спецификации #${spec.number} нет тикетов`;
 
   const byPosition = new Map();
+  const plans = [];
   for (const ticket of tickets) {
     const plan = planOf(ticket);
     if (!plan) return `не разобран маркер тикета #${ticket.number}`;
-    byPosition.set(plan.position, { ...plan, ticket });
+    const entry = { ...plan, ticket };
+    byPosition.set(plan.position, entry);
+    plans.push(entry);
   }
   // Номера 1..total ровно по одному разу: ничего не пропущено и не задвоено.
   const complete = tickets.every((_, index) => byPosition.get(index + 1)?.total === tickets.length);
   if (!complete) {
-    const found = tickets.map((t) => `#${t.number} ${planOf(t).position}/${planOf(t).total}`).join(', ');
+    const found = plans.map((p) => `#${p.ticket.number} ${p.position}/${p.total}`).join(', ');
     return `тикеты не складываются в разбиение без пропусков и дублей: ${found}`;
   }
 
@@ -117,22 +127,41 @@ export function verifyResult({ number, comments, issues, links }) {
   return unlinked ? `в комментарии нет ссылки на #${unlinked.number}` : null;
 }
 
-function main([command, commentsFile, issuesFile, linksFile]) {
-  const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
-  const event = read(process.env.GITHUB_EVENT_PATH);
-  // `gh api --paginate --slurp` отдаёт массив страниц.
-  const comments = read(commentsFile).flat();
-  const issues = read(issuesFile).flat();
+/** Комментарии обращения, issues от бота с момента его создания и их связи. */
+function fetchState({ number, created_at }) {
+  const repo = process.env.GITHUB_REPOSITORY;
+  const pages = (...args) => ghJson('api', '--paginate', '--slurp', ...args).flat();
+  return {
+    comments: pages(`repos/${repo}/issues/${number}/comments`),
+    issues: pages('-X', 'GET', `repos/${repo}/issues`, '-f', 'state=all', '-f', 'per_page=100',
+      '-f', `creator=${ACTIONS_BOT}`, '-f', `since=${created_at}`),
+    // Подзадачи и блокировки; новые issues идут первыми, поэтому созданные прогоном попадают в выборку.
+    links: ghJson('issue', 'list', '--repo', repo, '--state', 'all', '--limit', '200',
+      '--json', 'number,parent,blockedBy'),
+  };
+}
+
+function main([command]) {
+  if (command !== 'select' && command !== 'verify') {
+    throw new Error(`Неизвестная команда «${command}»: ожидается select или verify`);
+  }
+  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  const state = fetchState(event.issue);
 
   if (command === 'select') {
-    const { run, reason, spec, tickets } = selectIssue({ event, start: process.env.AUTOTRIAGE_START, comments, issues });
+    const { run, reason, spec, tickets, comment } = selectIssue({
+      event,
+      start: process.env.AUTOTRIAGE_START,
+      ...state,
+    });
     console.log(`Автотриаж: ${run ? 'запуск' : 'пропуск'} — ${reason}`);
-    appendFileSync(process.env.GITHUB_OUTPUT, `run=${run}\nspec=${spec ?? ''}\ntickets=${tickets?.join(' ') ?? ''}\n`);
-  } else if (command === 'verify') {
-    const problem = verifyResult({ number: event.issue.number, comments, issues, links: read(linksFile) });
-    if (problem) throw new Error(`Автотриаж не довёл результат до конца: ${problem}`);
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `run=${run}\nspec=${spec ?? ''}\ntickets=${tickets?.join(' ') ?? ''}\ncomment=${comment ?? ''}\n`,
+    );
   } else {
-    throw new Error(`Неизвестная команда «${command}»: ожидается select или verify`);
+    const problem = verifyResult({ number: event.issue.number, ...state });
+    if (problem) throw new Error(`Автотриаж не довёл результат до конца: ${problem}`);
   }
 }
 
