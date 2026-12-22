@@ -211,6 +211,8 @@ make check
 
 `make fix` исправляет стиль кода. `make lint-workflows` (входит в `make lint`) проверяет только GitHub Actions workflow.
 
+После `make check` проект остаётся запущенным; остановить его можно командой `make down`.
+
 ## OpenCode в issues и pull request
 
 Владелец или участник репозитория может дать агенту задачу комментарием с `/oc` или `/opencode` в issue, обсуждении pull request или у строки кода. [Workflow](.github/workflows/opencode.yml) запускает OpenCode: агент читает обсуждение, отвечает комментарием, а для изменений кода коммитит, делает push и открывает pull request. Команды он выполняет без подтверждений.
