@@ -7,6 +7,8 @@
 // свободный слот окна записи.
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
+import { cancelAsOwner } from './owner';
+
 type Slot = { startsAt: string; endsAt: string };
 type Day = { date: string; slots: Slot[] };
 
@@ -87,15 +89,7 @@ test('гость записывается, а пересекающаяся за�
   await expect(same.getByRole('heading', { name: /вы записаны/ })).toHaveCount(0);
 
   // Владелец входит, видит запись и отменяет её: запись пропадает, а слот снова свободен.
-  await page.goto('/login');
-  await page.getByLabel('Почта').fill('owner@example.com');
-  await page.getByLabel('Пароль').fill('local-owner-password');
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/owner\/bookings$/);
-  const row = page.locator('tr', { hasText: `e2e${run}@example.com` });
-  await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'Отменить' }).click();
-  await expect(row).toHaveCount(0);
+  await cancelAsOwner(page, `e2e${run}@example.com`);
   const freed = (await slotsOf(request, slug, SHORT)).flatMap((d) => d.slots.map((slot) => slot.startsAt));
   expect(freed).toContain(picked.shortSlot.startsAt);
 });
