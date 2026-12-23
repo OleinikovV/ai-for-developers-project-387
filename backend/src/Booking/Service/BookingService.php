@@ -64,4 +64,11 @@ final class BookingService
 
         return $booking;
     }
+
+    /** Отмена владельца: встреча остаётся в истории, но освобождает время. */
+    public function cancel(Booking $booking): void
+    {
+        $booking->cancel();
+        $this->entityManager->flush();
+    }
 }

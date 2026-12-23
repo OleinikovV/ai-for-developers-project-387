@@ -2,8 +2,9 @@
 // тип встречи → календарь → слот → запись → подтверждение, затем отказ при пересечении
 // через другой тип встречи и повторная запись на тот же слот того же типа. Ответы API не подменяются.
 //
-// Записи отменить нельзя, поэтому тест оставляет одну встречу на запуск. Чтобы не мешать
-// `make race` (он берёт самый ранний слот), тест занимает самый поздний свободный слот окна записи.
+// В конце владелец отменяет созданную запись и время снова становится доступно гостям.
+// Чтобы не мешать `make race` (он берёт самый ранний слот), тест занимает самый поздний
+// свободный слот окна записи.
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
 type Slot = { startsAt: string; endsAt: string };
@@ -31,7 +32,7 @@ async function pickSlots(request: APIRequestContext, slug: string) {
       const shortSlot = short[d].slots[s];
       const longStart = new Date(Date.parse(shortSlot.startsAt) - STEP_MS).toISOString();
       const longIndex = long[d].slots.findIndex((slot) => Date.parse(slot.startsAt) === Date.parse(longStart));
-      if (longIndex >= 0) return { day: d, short: s, long: longIndex };
+      if (longIndex >= 0) return { day: d, short: s, long: longIndex, shortSlot };
     }
   }
   throw new Error('В окне записи нет свободной пары слотов для проверки.');
@@ -84,4 +85,17 @@ test('гость записывается, а пересекающаяся за�
   await same.getByRole('button', { name: 'Записаться' }).click();
   await expect(same.getByRole('alert')).toHaveText('Это время уже занято или недоступно. Выберите другое.');
   await expect(same.getByRole('heading', { name: /вы записаны/ })).toHaveCount(0);
+
+  // Владелец входит, видит запись и отменяет её: запись пропадает, а слот снова свободен.
+  await page.goto('/login');
+  await page.getByLabel('Почта').fill('owner@example.com');
+  await page.getByLabel('Пароль').fill('local-owner-password');
+  await page.getByRole('button', { name: 'Войти' }).click();
+  await expect(page).toHaveURL(/\/owner\/bookings$/);
+  const row = page.locator('tr', { hasText: `e2e${run}@example.com` });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Отменить' }).click();
+  await expect(row).toHaveCount(0);
+  const freed = (await slotsOf(request, slug, SHORT)).flatMap((d) => d.slots.map((slot) => slot.startsAt));
+  expect(freed).toContain(picked.shortSlot.startsAt);
 });

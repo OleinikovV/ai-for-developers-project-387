@@ -360,6 +360,15 @@ interface Owner {
   @operationId("listUpcomingBookings")
   bookings(): OwnerBooking[] | Unauthorized;
 
+  /**
+   * Отменяет встречу владельца: освободившееся время снова доступно для записи.
+   * Повторная отмена уже отменённой встречи ничего не меняет.
+   */
+  @delete
+  @route("/bookings/{id}")
+  @operationId("cancelBooking")
+  cancelBooking(@path id: int32): NoContentResponse | Unauthorized | NotFound;
+
   @get
   @route("/event-types")
   @operationId("listOwnerEventTypes")

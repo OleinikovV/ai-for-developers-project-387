@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateAvailabilityRuleData, CreateAvailabilityRuleErrors, CreateAvailabilityRuleResponses, CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, DeleteAvailabilityRuleData, DeleteAvailabilityRuleErrors, DeleteAvailabilityRuleResponses, GetCalendarData, GetCalendarErrors, GetCalendarResponses, GetDefaultCalendarData, GetDefaultCalendarErrors, GetDefaultCalendarResponses, GetMeData, GetMeErrors, GetMeResponses, GetNearestSlotData, GetNearestSlotErrors, GetNearestSlotResponses, ListAvailabilityRulesData, ListAvailabilityRulesErrors, ListAvailabilityRulesResponses, ListEventTypesData, ListEventTypesErrors, ListEventTypesResponses, ListOwnerEventTypesData, ListOwnerEventTypesErrors, ListOwnerEventTypesResponses, ListSlotsData, ListSlotsErrors, ListSlotsResponses, ListUpcomingBookingsData, ListUpcomingBookingsErrors, ListUpcomingBookingsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MakeEventTypePrimaryData, MakeEventTypePrimaryErrors, MakeEventTypePrimaryResponses, UpdateEventTypeData, UpdateEventTypeErrors, UpdateEventTypeResponses } from './types.gen';
+import type { CancelBookingData, CancelBookingErrors, CancelBookingResponses, CreateAvailabilityRuleData, CreateAvailabilityRuleErrors, CreateAvailabilityRuleResponses, CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, DeleteAvailabilityRuleData, DeleteAvailabilityRuleErrors, DeleteAvailabilityRuleResponses, GetCalendarData, GetCalendarErrors, GetCalendarResponses, GetDefaultCalendarData, GetDefaultCalendarErrors, GetDefaultCalendarResponses, GetMeData, GetMeErrors, GetMeResponses, GetNearestSlotData, GetNearestSlotErrors, GetNearestSlotResponses, ListAvailabilityRulesData, ListAvailabilityRulesErrors, ListAvailabilityRulesResponses, ListEventTypesData, ListEventTypesErrors, ListEventTypesResponses, ListOwnerEventTypesData, ListOwnerEventTypesErrors, ListOwnerEventTypesResponses, ListSlotsData, ListSlotsErrors, ListSlotsResponses, ListUpcomingBookingsData, ListUpcomingBookingsErrors, ListUpcomingBookingsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MakeEventTypePrimaryData, MakeEventTypePrimaryErrors, MakeEventTypePrimaryResponses, UpdateEventTypeData, UpdateEventTypeErrors, UpdateEventTypeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -80,6 +80,12 @@ export const deleteAvailabilityRule = <ThrowOnError extends boolean = false>(opt
  * Предстоящие и идущие сейчас встречи всех типов, ближайшие первыми.
  */
 export const listUpcomingBookings = <ThrowOnError extends boolean = false>(options?: Options<ListUpcomingBookingsData, ThrowOnError>): RequestResult<ListUpcomingBookingsResponses, ListUpcomingBookingsErrors, ThrowOnError> => (options?.client ?? client).get<ListUpcomingBookingsResponses, ListUpcomingBookingsErrors, ThrowOnError>({ url: '/api/owner/bookings', ...options });
+
+/**
+ * Отменяет встречу владельца: освободившееся время снова доступно для записи.
+ * Повторная отмена уже отменённой встречи ничего не меняет.
+ */
+export const cancelBooking = <ThrowOnError extends boolean = false>(options: Options<CancelBookingData, ThrowOnError>): RequestResult<CancelBookingResponses, CancelBookingErrors, ThrowOnError> => (options.client ?? client).delete<CancelBookingResponses, CancelBookingErrors, ThrowOnError>({ url: '/api/owner/bookings/{id}', ...options });
 
 export const listOwnerEventTypes = <ThrowOnError extends boolean = false>(options?: Options<ListOwnerEventTypesData, ThrowOnError>): RequestResult<ListOwnerEventTypesResponses, ListOwnerEventTypesErrors, ThrowOnError> => (options?.client ?? client).get<ListOwnerEventTypesResponses, ListOwnerEventTypesErrors, ThrowOnError>({ url: '/api/owner/event-types', ...options });
 

@@ -390,6 +390,36 @@ paths:
                 $ref: '#/components/schemas/ApiError'
       tags:
         - owner
+  /api/owner/bookings/{id}:
+    delete:
+      operationId: cancelBooking
+      description: |-
+        Отменяет встречу владельца: освободившееся время снова доступно для записи.
+        Повторная отмена уже отменённой встречи ничего не меняет.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '204':
+          description: There is no content to send for this request, but the headers may be useful.
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - owner
   /api/owner/event-types:
     get:
       operationId: listOwnerEventTypes
