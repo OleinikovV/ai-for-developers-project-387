@@ -26,8 +26,8 @@ abstract class ApiTestCase extends WebTestCase
 {
     use ClockSensitiveTrait;
 
-    /** Понедельник, до начала рабочего дня по Москве. */
-    protected const NOW = '2026-12-14 08:00:00 Europe/Moscow';
+    /** Понедельник, за 2 часа до начала рабочего дня по Москве: весь день доступен для записи. */
+    protected const NOW = '2026-12-14 07:00:00 Europe/Moscow';
     protected const PASSWORD = 'test-password';
 
     protected KernelBrowser $client;

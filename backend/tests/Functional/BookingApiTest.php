@@ -101,7 +101,8 @@ final class BookingApiTest extends ApiTestCase
 
         self::mockTime(new \DateTimeImmutable('2026-12-14 12:00:00 Europe/Moscow'));
         $this->book($this->short, '2026-12-14 12:00', 409); // уже началось
-        self::assertSame('12:30', $this->freeStarts($this->short, '2026-12-14')[0]);
+        $this->book($this->short, '2026-12-14 13:30', 409); // меньше 2 часов до старта
+        self::assertSame('14:00', $this->freeStarts($this->short, '2026-12-14')[0]);
     }
 
     public function testInvalidInputIsReportedByField(): void

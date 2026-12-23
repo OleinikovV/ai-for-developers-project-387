@@ -7,6 +7,9 @@
 // свободный слот окна записи.
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
+import { submitBooking } from './guest';
+import { cancelAsOwner } from './owner';
+
 type Slot = { startsAt: string; endsAt: string };
 type Day = { date: string; slots: Slot[] };
 
@@ -66,36 +69,22 @@ test('гость записывается, а пересекающаяся за�
   await page.getByRole('link', { name: /Короткий звонок/ }).click();
   await page.getByRole('list', { name: 'Дни для записи' }).getByRole('button').nth(picked.day).click();
   await page.locator('.slots button').nth(picked.short).click();
-  await page.getByLabel('Ваше имя').fill(`Браузер ${run}`);
-  await page.getByLabel('Почта').fill(`e2e${run}@example.com`);
-  await page.getByRole('button', { name: 'Записаться' }).click();
+  await submitBooking(page, `Браузер ${run}`, `e2e${run}@example.com`);
   await expect(page.getByRole('heading', { name: `Браузер ${run}, вы записаны` })).toBeVisible();
   await expect(page.getByText(/Короткий звонок:/)).toBeVisible();
 
   // Гость 2 пытается занять пересекающееся время: понятное сообщение и свежий список слотов.
-  await other.getByLabel('Ваше имя').fill(`Опоздавший ${run}`);
-  await other.getByLabel('Почта').fill(`late${run}@example.com`);
-  await other.getByRole('button', { name: 'Записаться' }).click();
+  await submitBooking(other, `Опоздавший ${run}`, `late${run}@example.com`);
   await expect(other.getByRole('alert')).toHaveText('Это время уже занято или недоступно. Выберите другое.');
   await expect(other.getByRole('heading', { name: /вы записаны/ })).toHaveCount(0);
 
   // Гость 3 пытается занять тот же слот того же типа: то же понятное сообщение, новых записей нет.
-  await same.getByLabel('Ваше имя').fill(`Дубль ${run}`);
-  await same.getByLabel('Почта').fill(`same${run}@example.com`);
-  await same.getByRole('button', { name: 'Записаться' }).click();
+  await submitBooking(same, `Дубль ${run}`, `same${run}@example.com`);
   await expect(same.getByRole('alert')).toHaveText('Это время уже занято или недоступно. Выберите другое.');
   await expect(same.getByRole('heading', { name: /вы записаны/ })).toHaveCount(0);
 
   // Владелец входит, видит запись и отменяет её: запись пропадает, а слот снова свободен.
-  await page.goto('/login');
-  await page.getByLabel('Почта').fill('owner@example.com');
-  await page.getByLabel('Пароль').fill('local-owner-password');
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/owner\/bookings$/);
-  const row = page.locator('tr', { hasText: `e2e${run}@example.com` });
-  await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'Отменить' }).click();
-  await expect(row).toHaveCount(0);
+  await cancelAsOwner(page, `e2e${run}@example.com`);
   const freed = (await slotsOf(request, slug, SHORT)).flatMap((d) => d.slots.map((slot) => slot.startsAt));
   expect(freed).toContain(picked.shortSlot.startsAt);
 });

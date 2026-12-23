@@ -15,7 +15,7 @@ make up        # Запустить проект: http://localhost:8080
 make check     # Все обязательные проверки: test + lint + e2e
 make test      # PHPUnit, миграции тестовой БД, unit-тесты frontend (vitest) и его сборка
 make lint      # PHPStan, PHP CS Fixer, Doctrine schema, TypeScript, проверка SDK во frontend и jactionlint
-make e2e       # Браузерный сценарий гостя (Playwright); сам поднимает проект
+make e2e       # Браузерные сценарии (Playwright); сам поднимает проект
 make audit     # Уязвимости в зависимостях (composer audit, npm audit); в make check не входит
 make fix       # Автоисправить стиль PHP
 make generate  # Обновить OpenAPI и клиентский SDK из TypeSpec
@@ -27,13 +27,14 @@ make logs      # Смотреть логи
 
 Перед завершением изменений запускать `make check`; при изменении логики записи — также `make race`. GitHub Actions выполняет те же команды на каждый `push`, а перед ними — `make generate` и `make check-generated`: прогон падает, если сгенерированное расходится с закоммиченным.
 
-`make race` и `make e2e` (входит в `make check`) оставляют по одной записи в локальной базе за запуск; `make e2e` к тому же оставляет запущенным web-стек. Не запускать `make check` одновременно с `npm ci` в работающем проекте: у них общий том `node_modules`. `make reset` безвозвратно удаляет данные PostgreSQL: не запускать без явного разрешения пользователя.
+`make race` оставляет в локальной базе одну запись за запуск, `make e2e` (входит в `make check`) — три отменённые; `make e2e` к тому же оставляет запущенным web-стек. Не запускать `make check` одновременно с `npm ci` в работающем проекте: у них общий том `node_modules`. `make reset` безвозвратно удаляет данные PostgreSQL: не запускать без явного разрешения пользователя.
 
 ## Правила
 
 - Источник истины API — `contract/main.tsp`. После его изменения выполнить `make generate` и включить результаты в изменения.
 - Не редактировать вручную `contract/openapi.yaml` и `frontend/src/api/generated`; фронтенд обращается к API только через SDK.
 - Для изменений бизнес-логики добавлять или обновлять тесты. Тесты API должны соответствовать OpenAPI.
+- При изменении поведения записи проверить и обновить описания страниц в `docs/pages/`, а также `README.md`, `docs/spec.md` и `GLOSSARY.md`.
 - Все интерактивные названия в интерфейсе (кнопки, ссылки, поля, подписи действий и вкладок) должны быть написаны на русском языке.
 - Не удалять и не редактировать `.github/workflows/hexlet-check.yml`.
 

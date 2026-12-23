@@ -51,7 +51,7 @@ final class SlotProvider
 
     /**
      * Ближайший свободный слот в окне записи, начинающийся позже $after
-     * (без него — ближайший из ещё не начавшихся).
+     * (без него — самый ранний из доступных для записи).
      */
     public function nearest(EventType $eventType, ?\DateTimeImmutable $after = null): ?TimeRange
     {
