@@ -41,7 +41,7 @@ describe('предстоящие звонки владельца', () => {
 
     expect(await screen.findByText('Анна')).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Отменить' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(await screen.findByText('Пока никто не записался.')).toBeInTheDocument();
     expect(screen.queryByText('Анна')).not.toBeInTheDocument();
