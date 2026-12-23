@@ -111,7 +111,13 @@ jobs:
             if [ -e .pr-review/criteria-from-head ]; then
               printf '> В базовой ветке нет REVIEW.md: критерии взяты из самого PR.\n\n'
             fi
-            head -c 60000 "$RUNNER_TEMP/review.md"
+            # Комментарий ограничен по длине: при обрезке вердикт дописывается отдельно.
+            if [ "$(wc -c < "$RUNNER_TEMP/review.md")" -le 60000 ]; then
+              cat "$RUNNER_TEMP/review.md"
+            else
+              head -c 60000 "$RUNNER_TEMP/review.md" | iconv -c -f utf-8 -t utf-8 || true
+              printf '\n\n> Отчёт обрезан: он длиннее 60000 байт. Полный текст не опубликован.\n\n%s\n' "$verdict"
+            fi
             printf '\n%s\n' "$delimiter"
           } >> "$GITHUB_OUTPUT"
 
