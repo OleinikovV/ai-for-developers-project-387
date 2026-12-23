@@ -243,6 +243,8 @@ make audit
 
 **Задачи.** На каждую уязвимость (пара «пакет и идентификатор») workflow заводит issue с меткой `dependency-audit`. Перед этим [scripts/audit-issues.mjs](scripts/audit-issues.mjs) ищет её среди открытых и закрытых issues — по скрытому маркеру либо по названию пакета и идентификатору (CVE, GHSA) в тексте; учитываются только задачи бота Actions, владельца и участников. Если задача есть, дубль не создаётся. Закрытая задача не открывается заново, а попадает в отчёт как «закрыта, уязвимость остаётся». Если список issues получить не удалось, ничего не создаётся; после ошибки создания оставшиеся задачи заведёт следующий запуск. Репозиторий публичный, поэтому и задачи видны всем.
 
+**Совет агента.** После аудита job `advise` запускает `opencode run` (модель `opencode/deepseek-v4.1-flash-free`): агент читает открытые задачи аудита, заведённые ботом, и пишет в сводку прогона, что обновить первым. Агенту разрешено только чтение, код и задачи он не меняет. Нужен секрет `OPENCODE_API_KEY`.
+
 **Отчёт** есть у каждого прогона, где дошло до проверки, в том числе неудачной: что проверено, найденные уязвимости и их задачи. Он в сводке прогона (**Summary**). Прогон красный, если есть уязвимости или проверка неполная. Посмотреть результат локально, не создавая issues (нужны Node.js и `gh`):
 
 ```bash
@@ -255,7 +257,7 @@ make audit-json && GITHUB_REPOSITORY=OleinikovV/ai-for-developers-project-387 no
 gh workflow run dependency-audit.yml
 ```
 
-Расписание и ручной запуск работают, только когда файл есть в `master`. Права — `contents: read` и `issues: write`, свои секреты не нужны (хватает `GITHUB_TOKEN`), тайм-аут — 20 минут. Одновременно идёт один прогон, следующий ждёт в очереди. В публичном репозитории GitHub отключает расписание после 60 дней без активности; включить снова можно на той же вкладке.
+Расписание и ручной запуск работают, только когда файл есть в `master`. Права аудита — `contents: read` и `issues: write`, у `advise` — только чтение; для аудита свои секреты не нужны (хватает `GITHUB_TOKEN`), тайм-аут аудита — 20 минут, совета — 10. Одновременно идёт один прогон, следующий ждёт в очереди. В публичном репозитории GitHub отключает расписание после 60 дней без активности; включить снова можно на той же вкладке.
 
 ## Воркфлоу GitHub Actions
 
@@ -267,7 +269,7 @@ gh workflow run dependency-audit.yml
 | [`opencode`](.github/workflows/opencode.yml): задачи агенту                              | комментарий с `/oc` или `/opencode`                                    | `opencode/deepseek-v4.1-flash-free` |
 | [`auto-triage`](.github/workflows/auto-triage.yml): спецификация и тикеты                | новое issue в суточном окне                                            | `opencode/deepseek-v4.1-flash-free` |
 | [`release-please`](.github/workflows/release-please.yml): release-PR и релизы            | `push` в `master`                                                      | —                                   |
-| [`dependency-audit`](.github/workflows/dependency-audit.yml): уязвимости зависимостей    | раз в сутки и вручную                                                  | —                                   |
+| [`dependency-audit`](.github/workflows/dependency-audit.yml): уязвимости зависимостей    | раз в сутки и вручную                                                  | `opencode/deepseek-v4.1-flash-free` |
 
 Прогоны смотрите на вкладке [Actions](https://github.com/OleinikovV/ai-for-developers-project-387/actions): слева выберите workflow. Прогоны для pull request видны и на его вкладке **Checks**.
 
@@ -275,7 +277,7 @@ gh workflow run dependency-audit.yml
 
 Список агентов, нужные им секреты и что учитывать при постановке задач на их интеграцию: [GitHub Agents: настройка](docs/github-agents.md).
 
-Владелец или участник репозитория может дать агенту задачу комментарием с `/oc` или `/opencode` в issue, обсуждении pull request или у строки кода. [Workflow](.github/workflows/opencode.yml) запускает OpenCode: агент читает обсуждение, отвечает комментарием, а для изменений кода коммитит, делает push и открывает pull request. Команды он выполняет без подтверждений.
+Владелец или участник репозитория может дать агенту задачу комментарием с `/oc` или `/opencode` в issue, обсуждении pull request или у строки кода. [Workflow](.github/workflows/opencode.yml) запускает OpenCode: агент читает обсуждение, отвечает комментарием, а для изменений кода коммитит, делает push и открывает pull request. Команды он выполняет без подтверждений. Для pull request из fork агент не запускается: workflow отвечает комментарием об отказе и падает до checkout, чтобы чужой код не оказался рядом с токенами.
 
 Нужны секреты репозитория: `OPENCODE_API_KEY` (ключ OpenCode) и `AGENT_GITHUB_TOKEN` (fine-grained токен только этого репозитория с правами **Contents**, **Issues** и **Pull requests: Read and write**). Модель задаётся флагом `--model` в workflow, версия CLI — в `.github/opencode`.
 

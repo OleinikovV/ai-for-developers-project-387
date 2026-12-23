@@ -4,11 +4,12 @@
 
 ## Агенты репозитория
 
-| Workflow                                               | Когда запускается                                                                        | Что делает                                                     | Секреты                               |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------- |
-| [opencode.yml](../.github/workflows/opencode.yml)       | комментарий с `/oc` или `/opencode` от владельца или участника | отвечает, меняет код, открывает pull request  | `OPENCODE_API_KEY`, `AGENT_GITHUB_TOKEN` |
-| [pr-review.yml](../.github/workflows/pr-review.yml)     | открытие и обновление pull request                                                    | ревью по [REVIEW.md](../REVIEW.md) и пробный запуск | `OPENCODE_API_KEY`                         |
-| [auto-triage.yml](../.github/workflows/auto-triage.yml) | новое issue доверенного автора внутри суточного окна            | спецификация и тикеты                                | `OPENCODE_API_KEY`                         |
+| Workflow                                                                        | Когда запускается                                              | Что делает                                          | Секреты                                  |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------- |
+| [opencode.yml](../.github/workflows/opencode.yml)                               | комментарий с `/oc` или `/opencode` от владельца или участника | отвечает, меняет код, открывает pull request        | `OPENCODE_API_KEY`, `AGENT_GITHUB_TOKEN` |
+| [pr-review.yml](../.github/workflows/pr-review.yml)                             | открытие и обновление pull request                             | ревью по [REVIEW.md](../REVIEW.md) и пробный запуск | `OPENCODE_API_KEY`                       |
+| [auto-triage.yml](../.github/workflows/auto-triage.yml)                         | новое issue доверенного автора внутри суточного окна           | спецификация и тикеты                               | `OPENCODE_API_KEY`                       |
+| [dependency-audit.yml](../.github/workflows/dependency-audit.yml), job `advise` | раз в сутки и вручную                                          | советует, какие уязвимости чинить первыми           | `OPENCODE_API_KEY`                       |
 
 ## Что нужно учитывать при добавлении агентов
 
