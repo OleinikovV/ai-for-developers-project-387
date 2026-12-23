@@ -70,7 +70,7 @@ lint: lint-workflows ## Статический анализ, стиль и пр�
 	$(NODE) sh -c 'apk add -q --no-cache git && npm ci --no-audit --no-fund && npm run typecheck -w frontend \
 		&& node --test scripts/ && node scripts/check-sdk-usage.mjs'
 
-e2e: ## Браузерный сценарий гостя (Playwright) против запущенного проекта; поднимает его сам
+e2e: ## Браузерные сценарии (Playwright) против запущенного проекта; поднимает его сам
 	docker compose up --build --wait -d web
 	docker compose run --rm e2e
 

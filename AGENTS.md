@@ -15,7 +15,7 @@ make up        # Запустить проект: http://localhost:8080
 make check     # Все обязательные проверки: test + lint + e2e
 make test      # PHPUnit, миграции тестовой БД, unit-тесты frontend (vitest) и его сборка
 make lint      # PHPStan, PHP CS Fixer, Doctrine schema, TypeScript, проверка SDK во frontend и jactionlint
-make e2e       # Браузерный сценарий гостя (Playwright); сам поднимает проект
+make e2e       # Браузерные сценарии (Playwright); сам поднимает проект
 make audit     # Уязвимости в зависимостях (composer audit, npm audit); в make check не входит
 make fix       # Автоисправить стиль PHP
 make generate  # Обновить OpenAPI и клиентский SDK из TypeSpec
@@ -34,6 +34,7 @@ make logs      # Смотреть логи
 - Источник истины API — `contract/main.tsp`. После его изменения выполнить `make generate` и включить результаты в изменения.
 - Не редактировать вручную `contract/openapi.yaml` и `frontend/src/api/generated`; фронтенд обращается к API только через SDK.
 - Для изменений бизнес-логики добавлять или обновлять тесты. Тесты API должны соответствовать OpenAPI.
+- При изменении поведения записи проверить и обновить описания страниц в `docs/pages/`, а также `README.md`, `docs/spec.md` и `GLOSSARY.md`.
 - Все интерактивные названия в интерфейсе (кнопки, ссылки, поля, подписи действий и вкладок) должны быть написаны на русском языке.
 - Не удалять и не редактировать `.github/workflows/hexlet-check.yml`.
 
