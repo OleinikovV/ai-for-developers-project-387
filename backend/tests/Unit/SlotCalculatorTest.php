@@ -36,11 +36,26 @@ final class SlotCalculatorTest extends TestCase
         self::assertSame('2026-12-14T06:30:00+00:00', $slot->end->format(\DATE_ATOM));
     }
 
-    public function testStartedSlotsAreHidden(): void
+    public function testSlotExactlyTwoHoursAheadIsTheFirstOffered(): void
     {
         $slots = $this->startsOn('2026-12-14', 30, now: '2026-12-14 10:00');
 
-        self::assertSame('10:30', $slots[0]);
+        self::assertSame('12:00', $slots[0]);
+    }
+
+    public function testSlotLessThanTwoHoursAheadIsHidden(): void
+    {
+        $slots = $this->startsOn('2026-12-14', 30, now: '2026-12-14 10:00:00.000001');
+
+        self::assertSame('12:30', $slots[0]);
+    }
+
+    public function testNoticeIsMeasuredBetweenMomentsNotWallClocks(): void
+    {
+        // 07:00 UTC — это 10:00 по Москве.
+        $slots = $this->startsOn('2026-12-14', 30, now: '2026-12-14 07:00 UTC');
+
+        self::assertSame('12:00', $slots[0]);
     }
 
     public function testPartialOverlapIsHiddenButAdjacentSlotsStay(): void

@@ -16,12 +16,13 @@ final class SlotCalculator
     public const DAY_STARTS_AT = 9;
     public const DAY_ENDS_AT = 18;
     public const STEP_MINUTES = 30;
+    public const MIN_NOTICE_HOURS = 2;
 
     /**
      * @param \DateTimeImmutable         $day   день в часовом поясе владельца
      * @param iterable<AvailabilityRule> $rules
      * @param list<TimeRange>            $busy  занятое время (любые типы встреч)
-     * @param \DateTimeImmutable         $now   слоты, начавшиеся к этому моменту, не предлагаются
+     * @param \DateTimeImmutable         $now   слоты, до старта которых меньше минимального срока записи, не предлагаются
      *
      * @return list<TimeRange> свободные слоты в UTC
      */
@@ -41,6 +42,8 @@ final class SlotCalculator
 
         $utc = new \DateTimeZone('UTC');
         $dayEnd = $day->setTime(self::DAY_ENDS_AT, 0);
+        // В UTC прибавка часов не зависит от перевода стрелок.
+        $earliestStart = $now->setTimezone($utc)->modify(sprintf('+%d hours', self::MIN_NOTICE_HOURS));
         $slots = [];
 
         for ($start = $day->setTime(self::DAY_STARTS_AT, 0);; $start = $start->modify(sprintf('+%d minutes', self::STEP_MINUTES))) {
@@ -49,7 +52,7 @@ final class SlotCalculator
             if ($end > $dayEnd) {
                 break;
             }
-            if ($start <= $now) {
+            if ($start < $earliestStart) {
                 continue;
             }
 
