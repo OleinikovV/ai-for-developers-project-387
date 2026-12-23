@@ -25,12 +25,40 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read # счётчик запусков
     outputs:
       report: ${{ steps.agent.outputs.report }}
+      reason: ${{ steps.budget.outputs.reason || steps.agent.outputs.reason }}
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
+      # Первым шагом того же job, что вызывает модель: перезапуск job не обходит проверку.
+      # Счётчик — история запусков Actions: токены агента не могут её изменить.
+      - name: Check review budget
+        id: budget
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          LIMIT: 3
+        run: |
+          # Отдельное присваивание: ошибка API останавливает шаг, а не даёт нулевой счёт.
+          attempts=$(gh api --method GET --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/pr-review.yml/runs" \
+            -f event=pull_request -f branch="$HEAD_REF" -f per_page=100 --jq \
+            '.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY and .conclusion != "skipped") | .run_attempt')
+          used=$(echo "$attempts" | awk '{ sum += $1 } END { print sum + 0 }')
+          if [ "$used" -lt 1 ]; then
+            echo '::error::Текущий запуск не найден в истории, расход неизвестен'
+            exit 1
+          fi
+          echo "Запусков по ветке, включая этот: $used из $LIMIT"
+          if [ "$used" -gt "$LIMIT" ]; then
+            echo 'reason=limit_exhausted' >> "$GITHUB_OUTPUT"
+            echo "::error::limit_exhausted: запуск $used при лимите $LIMIT, нужен человек"
+            exit 1
+          fi
+
       # Базовая ветка, а не код PR: из неё берутся настройки и версия агента. Код PR не выполняется.
       - name: Checkout base branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,7 +123,14 @@ jobs:
             non-blocking ones; each with file, line and the failure scenario. Say what you could not check.
             If there are no findings, say so.
             The last line must be exactly VERDICT: PASS or VERDICT: BLOCK.
-          " < /dev/null > "$RUNNER_TEMP/review.md"
+          " < /dev/null > "$RUNNER_TEMP/review.md" || {
+            code=$?
+            # 124 и 137 — агента остановил timeout.
+            if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+              echo 'reason=agent_timeout' >> "$GITHUB_OUTPUT"
+            fi
+            exit "$code"
+          }
 
           # Ответ без вердикта — это не ревью.
           verdict=$(grep -v '^[[:space:]]*$' "$RUNNER_TEMP/review.md" | tail -n 1)
@@ -162,8 +197,8 @@ jobs:
 
   publish:
     needs: [review, trial]
-    # Ревью публикуется и при упавшем пробном запуске.
-    if: ${{ !cancelled() && needs.review.result == 'success' }}
+    # Работает и при упавших ревью или пробном запуске.
+    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -171,6 +206,7 @@ jobs:
     steps:
       # Один комментарий на PR: следующий прогон обновляет его.
       - name: Publish review
+        if: needs.review.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NUMBER: ${{ github.event.pull_request.number }}
@@ -198,4 +234,27 @@ jobs:
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md --silent
           else
             gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F body=@comment.md --silent
+          fi
+
+      # Отдельный комментарий: прошлое ревью остаётся на месте.
+      - name: Hand off to a human
+        if: needs.review.result == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          REASON: ${{ needs.review.outputs.reason || 'review_failed' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)
+          marker='<!-- pr-review-handoff -->'
+          printf '%s\n## Статус: нужен человек\n\n- причина: %s\n- последний SHA: %s\n- логи: %s\n' \
+            "$marker" "$REASON" "$head" "$RUN_URL" > handoff.md
+
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --jq \
+            ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" \
+            | head -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@handoff.md --silent
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F body=@handoff.md --silent
           fi
