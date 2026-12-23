@@ -16,6 +16,7 @@ make check     # Все обязательные проверки: test + lint +
 make test      # PHPUnit, миграции тестовой БД, unit-тесты frontend (vitest) и его сборка
 make lint      # PHPStan, PHP CS Fixer, Doctrine schema, TypeScript, проверка SDK во frontend и jactionlint
 make e2e       # Браузерный сценарий гостя (Playwright); сам поднимает проект
+make audit     # Уязвимости в зависимостях (composer audit, npm audit); в make check не входит
 make fix       # Автоисправить стиль PHP
 make generate  # Обновить OpenAPI и клиентский SDK из TypeSpec
 make check-generated # После generate: совпадает ли результат с коммитом

@@ -1,0 +1,45 @@
+name: dependency-audit
+
+# Ежедневный поиск уязвимостей в зависимостях, см. раздел «Проверка зависимостей» в README.
+on:
+  schedule:
+    # Минуты и часы в UTC: 00:17 UTC = 03:17 МСК. Не в начале часа — там GitHub чаще задерживает запуски.
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Одновременно идёт один прогон; следующий ждёт в очереди и не прерывает текущий.
+concurrency:
+  group: dependency-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+
+      - name: Audit installed packages
+        timeout-minutes: 8
+        run: make audit-json AUDIT_DIR="$RUNNER_TEMP/audit"
+
+      # Выполняется и после сбоя аудита: отчёт перечислит, что не проверено.
+      - name: Open issues and write the report
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/audit-issues.mjs "$RUNNER_TEMP/audit"
