@@ -87,9 +87,9 @@ test('существующая задача находится по маркер
   assert.equal(findIssue(vulnerability, [{ ...bot, pull_request: {}, body: issueFor(vulnerability).body }]), undefined);
 });
 
-function run(dir, responses) {
+function run(dir, responses, ...flags) {
   const env = { ...stubGh(dir, responses), GITHUB_REPOSITORY: 'o/r', AUDIT_PAUSE_MS: '0', GITHUB_STEP_SUMMARY: '' };
-  const result = spawnSync(process.execPath, [SCRIPT, dir], { env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [SCRIPT, dir, ...flags], { env, encoding: 'utf8' });
   return { ...result, report: readFileSync(join(dir, 'report.md'), 'utf8') };
 }
 
@@ -115,6 +115,14 @@ test('без списка задач ничего не создаёт, но от
   assert.equal(status, 1);
   assert.match(report, /Проверка неполная/);
   assert.match(report, /CVE-2026-1 \| не создана/);
+});
+
+test('пробный запуск считает будущие задачи и ничего не создаёт', () => {
+  const dir = auditDir({ 'composer-backend.json': composer, 'npm-root.json': npm });
+
+  const { report } = run(dir, { 'repos/o/r/issues?state=all&per_page=100': [[]] }, '--dry-run');
+
+  assert.match(report, /Будет создано задач: 2;.*не созданы: 0/);
 });
 
 test('чистый аудит даёт отчёт и успешный код', () => {
