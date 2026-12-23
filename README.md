@@ -258,6 +258,8 @@ gh workflow run dependency-audit.yml
 
 ## OpenCode в issues и pull request
 
+Список агентов, нужные им секреты и что учитывать при постановке задач на их интеграцию: [GitHub Agents: настройка](docs/github-agents.md).
+
 Владелец или участник репозитория может дать агенту задачу комментарием с `/oc` или `/opencode` в issue, обсуждении pull request или у строки кода. [Workflow](.github/workflows/opencode.yml) запускает OpenCode: агент читает обсуждение, отвечает комментарием, а для изменений кода коммитит, делает push и открывает pull request. Команды он выполняет без подтверждений.
 
 Нужны секреты репозитория: `OPENCODE_API_KEY` (ключ OpenCode) и `AGENT_GITHUB_TOKEN` (fine-grained токен только этого репозитория с правами **Contents**, **Issues** и **Pull requests: Read and write**). Модель задаётся флагом `--model` в workflow, версия CLI — в `.github/opencode`.
