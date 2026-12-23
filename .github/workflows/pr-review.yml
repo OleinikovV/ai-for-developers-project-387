@@ -17,8 +17,10 @@ jobs:
   # Агент видит только чтение: токена с правом записи в этом job нет.
   review:
     # PR из форков и от Dependabot не получают секретов, ревью для них не запускается.
+    # Release-PR собирается из уже проверенных коммитов: модель на него не тратится.
     if: |
       !github.event.pull_request.draft &&
+      !startsWith(github.event.pull_request.head.ref, 'release-please--') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
