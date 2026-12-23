@@ -8,18 +8,17 @@
 // и `make race` видели то же свободное время.
 import { expect, test, type Page } from '@playwright/test';
 
+import { submitBooking } from './guest';
 import { cancelAsOwner } from './owner';
 
 const MIN_NOTICE_MS = 2 * 60 * 60 * 1000;
 
 /** Заполняет имя и почту, записывается и возвращает старт принятой встречи. */
 async function book(page: Page, name: string, email: string): Promise<string> {
-  await page.getByLabel('Ваше имя').fill(name);
-  await page.getByLabel('Почта').fill(email);
   const response = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/bookings'),
   );
-  await page.getByRole('button', { name: 'Записаться' }).click();
+  await submitBooking(page, name, email);
   const booked = await response;
   expect(booked.status()).toBe(201);
   await expect(page.getByRole('heading', { name: `${name}, вы записаны` })).toBeVisible();
