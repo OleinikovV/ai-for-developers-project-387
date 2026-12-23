@@ -259,15 +259,15 @@ gh workflow run dependency-audit.yml
 
 ## Воркфлоу GitHub Actions
 
-| Workflow                                                                                 | Чем запускается                     | Модель                              |
-| ---------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------- |
-| [`project-check`](.github/workflows/check.yml): генерация SDK, `make check`, `make race` | каждый `push`                       | —                                   |
-| [`hexlet-check`](.github/workflows/hexlet-check.yml): проверка Хекслета                  | каждый `push`                       | —                                   |
-| [`pr-review`](.github/workflows/pr-review.yml): ревью и пробный запуск                   | открытие и обновление pull request  | `opencode/deepseek-v4.1-flash-free` |
-| [`opencode`](.github/workflows/opencode.yml): задачи агенту                              | комментарий с `/oc` или `/opencode` | `opencode/deepseek-v4.1-flash-free` |
-| [`auto-triage`](.github/workflows/auto-triage.yml): спецификация и тикеты                | новое issue в суточном окне         | `opencode/deepseek-v4.1-flash-free` |
-| [`release-please`](.github/workflows/release-please.yml): release-PR и релизы            | `push` в `master`                   | —                                   |
-| [`dependency-audit`](.github/workflows/dependency-audit.yml): уязвимости зависимостей    | раз в сутки и вручную               | —                                   |
+| Workflow                                                                                 | Чем запускается                                                        | Модель                              |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------- |
+| [`project-check`](.github/workflows/check.yml): генерация SDK, `make check`, `make race` | `push` веток и тегов                                                   | —                                   |
+| [`hexlet-check`](.github/workflows/hexlet-check.yml): проверка Хекслета                  | `push` веток и тегов                                                   | —                                   |
+| [`pr-review`](.github/workflows/pr-review.yml): ревью и пробный запуск                   | pull request: открытие, обновление, переоткрытие, перевод из черновика | `opencode/deepseek-v4.1-flash-free` |
+| [`opencode`](.github/workflows/opencode.yml): задачи агенту                              | комментарий с `/oc` или `/opencode`                                    | `opencode/deepseek-v4.1-flash-free` |
+| [`auto-triage`](.github/workflows/auto-triage.yml): спецификация и тикеты                | новое issue в суточном окне                                            | `opencode/deepseek-v4.1-flash-free` |
+| [`release-please`](.github/workflows/release-please.yml): release-PR и релизы            | `push` в `master`                                                      | —                                   |
+| [`dependency-audit`](.github/workflows/dependency-audit.yml): уязвимости зависимостей    | раз в сутки и вручную                                                  | —                                   |
 
 Прогоны смотрите на вкладке [Actions](https://github.com/OleinikovV/ai-for-developers-project-387/actions): слева выберите workflow. Прогоны для pull request видны и на его вкладке **Checks**.
 
@@ -299,7 +299,7 @@ git push
 
 **Независимость.** Ревью идёт отдельным прогоном, который не знает переписки и рассуждений автора. Агент получает diff, список файлов, заголовок и описание PR, а для контекста — копию базовой ветки. Критерии и версия CLI тоже берутся из базовой ветки, поэтому изменение `REVIEW.md` действует только после слияния. Если в базовой ветке `REVIEW.md` ещё нет, используется файл из PR, о чём сказано в комментарии. Сам файл workflow GitHub берёт из PR, поэтому изменения в нём проверяйте вручную.
 
-**Пробный запуск.** Job `trial` на отдельном раннере берёт код ровно из `github.event.pull_request.head.sha` (а не из merge-коммита, который checkout выбирает по умолчанию), записывает вывод `git rev-parse HEAD` в сводку прогона, падает при расхождении и выполняет `make e2e`: поднимает приложение и проходит сценарий гостя. Секретов и права записи у него нет. SHA и результат повторяются в комментарии с ревью.
+**Пробный запуск.** Job `trial` на отдельном раннере берёт код ровно из `github.event.pull_request.head.sha` (а не из merge-коммита, который checkout выбирает по умолчанию), записывает вывод `git rev-parse HEAD` в сводку прогона, падает при расхождении и выполняет `make e2e`: поднимает приложение и проходит сценарии гостя. Секретов и права записи у него нет. SHA и результат повторяются в комментарии с ревью.
 
 **Браузерный артефакт.** Job `trial` сохраняет отчёт Playwright с трассой и скриншотами под именем `browser-<head SHA>`, в том числе когда сценарий упал. Скачайте его внизу страницы прогона (**Artifacts**), распакуйте и откройте `index.html` в браузере: там результаты и скриншоты. Трассу по шагам можно посмотреть без Node.js, перетащив zip-файл из папки `data` на [trace.playwright.dev](https://trace.playwright.dev), либо командой `npx playwright show-report <папка>`, если Node.js установлен. Перед мержем сверьте SHA в имени с последним коммитом PR. GitHub хранит артефакт ограниченное время (по умолчанию 90 дней).
 
