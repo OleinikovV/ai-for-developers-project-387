@@ -1,0 +1,25 @@
+name: release-please
+
+# Создаёт и обновляет release-PR по Conventional Commits, см. раздел «Релизы» в README.
+on:
+  push:
+    branches:
+      - master
+
+# Всё пишется персональным токеном, GITHUB_TOKEN права не нужны.
+permissions: {}
+
+# Запуски идут по очереди: два одновременных обновили бы один release-PR.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          # С GITHUB_TOKEN на release-PR не запустились бы проверки.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
