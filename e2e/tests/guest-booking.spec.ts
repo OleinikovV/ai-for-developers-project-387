@@ -94,7 +94,7 @@ test('гость записывается, а пересекающаяся за�
   await expect(page).toHaveURL(/\/owner\/bookings$/);
   const row = page.locator('tr', { hasText: `e2e${run}@example.com` });
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'Cancel' }).click();
+  await row.getByRole('button', { name: 'Отменить' }).click();
   await expect(row).toHaveCount(0);
   const freed = (await slotsOf(request, slug, SHORT)).flatMap((d) => d.slots.map((slot) => slot.startsAt));
   expect(freed).toContain(picked.shortSlot.startsAt);

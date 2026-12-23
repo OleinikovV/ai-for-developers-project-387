@@ -56,7 +56,7 @@ export function OwnerBookingsPage({ me }: { me: Me }) {
                   </td>
                   <td>
                     <button type="button" className="link" onClick={() => cancel(booking.id)}>
-                      Cancel
+                      Отменить
                     </button>
                   </td>
                 </tr>
