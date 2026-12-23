@@ -257,6 +257,20 @@ gh workflow run dependency-audit.yml
 
 Расписание и ручной запуск работают, только когда файл есть в `master`. Права — `contents: read` и `issues: write`, свои секреты не нужны (хватает `GITHUB_TOKEN`), тайм-аут — 20 минут. Одновременно идёт один прогон, следующий ждёт в очереди. В публичном репозитории GitHub отключает расписание после 60 дней без активности; включить снова можно на той же вкладке.
 
+## Воркфлоу GitHub Actions
+
+| Workflow                                                                                 | Чем запускается                     | Модель                              |
+| ---------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------- |
+| [`project-check`](.github/workflows/check.yml): генерация SDK, `make check`, `make race` | каждый `push`                       | —                                   |
+| [`hexlet-check`](.github/workflows/hexlet-check.yml): проверка Хекслета                  | каждый `push`                       | —                                   |
+| [`pr-review`](.github/workflows/pr-review.yml): ревью и пробный запуск                   | открытие и обновление pull request  | `opencode/deepseek-v4.1-flash-free` |
+| [`opencode`](.github/workflows/opencode.yml): задачи агенту                              | комментарий с `/oc` или `/opencode` | `opencode/deepseek-v4.1-flash-free` |
+| [`auto-triage`](.github/workflows/auto-triage.yml): спецификация и тикеты                | новое issue в суточном окне         | `opencode/deepseek-v4.1-flash-free` |
+| [`release-please`](.github/workflows/release-please.yml): release-PR и релизы            | `push` в `master`                   | —                                   |
+| [`dependency-audit`](.github/workflows/dependency-audit.yml): уязвимости зависимостей    | раз в сутки и вручную               | —                                   |
+
+Прогоны смотрите на вкладке [Actions](https://github.com/OleinikovV/ai-for-developers-project-387/actions): слева выберите workflow. Прогоны для pull request видны и на его вкладке **Checks**.
+
 ## OpenCode в issues и pull request
 
 Список агентов, нужные им секреты и что учитывать при постановке задач на их интеграцию: [GitHub Agents: настройка](docs/github-agents.md).
