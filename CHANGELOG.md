@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/OleinikovV/ai-for-developers-project-387/compare/v0.2.0...v0.3.0) (2026-12-23)
+
+
+### Features
+
+* **booking:** минимальный срок записи — 2 часа ([13e125c](https://github.com/OleinikovV/ai-for-developers-project-387/commit/13e125c08041a41fd7029e29c6cfc217f777ce6f))
+* **booking:** не принимать запись меньше чем за 2 часа до старта ([eab3b82](https://github.com/OleinikovV/ai-for-developers-project-387/commit/eab3b82c520e2cb021bcee44dd100fa9f63dfe59)), refs [#94](https://github.com/OleinikovV/ai-for-developers-project-387/issues/94)
+
+
+### Bug Fixes
+
+* **ci:** считать будущие задачи в сводке пробного запуска ([7a663c1](https://github.com/OleinikovV/ai-for-developers-project-387/commit/7a663c1a9b20a02a4a54aa58957a77f59180d19e))
+
 ## [0.2.0](https://github.com/OleinikovV/ai-for-developers-project-387/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 
